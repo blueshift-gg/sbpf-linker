@@ -22,8 +22,6 @@ jobs:
     name: Test and propose latest nightly
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      RUSTUP_TOOLCHAIN: nightly
     steps:
       - name: Create the app token
         id: app_token
@@ -37,21 +35,21 @@ jobs:
           ref: master
           token: ${{ steps.app_token.outputs.token }}
 
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: nightly
-
-      - uses: Swatinem/rust-cache@v2
-
       - name: Resolve latest nightly
         id: nightly
         shell: bash
         run: |
           set -euo pipefail
 
-          candidate=nightly-$(rustc --version --verbose | sed -n 's/^commit-date: //p')
+          dist_root="${RUSTUP_DIST_SERVER:-https://static.rust-lang.org}"
+          manifest_url="$dist_root/dist/channel-rust-nightly.toml"
+          manifest="$RUNNER_TEMP/channel-rust-nightly.toml"
+          curl -fsSL --retry 5 --retry-all-errors "$manifest_url" -o "$manifest"
+
+          release_date=$(yq -p toml -oy -r '.date' "$manifest") || release_date=""
+          candidate="nightly-$release_date"
           [[ "$candidate" =~ ^nightly-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
-            echo "::error::could not resolve a commit-date from rustc"
+            echo "::error::could not resolve the nightly archive date from $manifest_url (got '$release_date')"
             exit 1
           }
           echo "toolchain=$candidate" >> "$GITHUB_OUTPUT"
@@ -69,16 +67,20 @@ jobs:
           git add rust-toolchain.toml
           echo "propose=true" >> "$GITHUB_OUTPUT"
 
-          rustc --version --verbose
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.nightly.outputs.toolchain }}
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Install from source
         run: >-
           cargo install --path . --locked
           --root target/latest-nightly-install
 
-      - name: Load nightly LLVM through the proxy
+      - name: Load the resolved nightly's LLVM through the proxy
         run: >-
-          rustup run nightly
+          rustup run "${{ steps.nightly.outputs.toolchain }}"
           target/latest-nightly-install/bin/sbpf-linker --version
 
       - name: Propose the update
