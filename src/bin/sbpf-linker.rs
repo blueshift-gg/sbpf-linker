@@ -7,6 +7,7 @@ use std::{
     str::FromStr,
 };
 
+use anyhow::Context as _;
 use bpf_linker::{
     Cpu, Linker, LinkerInput, LinkerOptions, OptLevel, OutputType,
 };
@@ -14,6 +15,10 @@ use clap::{
     Parser,
     builder::{PathBufValueParser, TypedValueParser as _},
     error::ErrorKind,
+};
+use object::{
+    Architecture, BinaryFormat, Object, ObjectKind, ObjectSection,
+    ObjectSymbol,
 };
 use thiserror::Error;
 use tracing::{Level, info};
@@ -299,7 +304,7 @@ struct CommandLine {
     )]
     cpu_features: Vec<CString>,
 
-    /// Write output to <output>
+    /// Write output to <output>. With --relink-object this is the final sBPF ELF
     #[clap(short, long)]
     output: PathBuf,
 
@@ -383,7 +388,22 @@ struct CommandLine {
     #[clap(long, hide = true)]
     disable_math_builtins: bool,
 
-    /// Input files. Can be object files or static libraries
+    /// Skip LLVM codegen and convert one native BPF relocatable ELF to sBPF
+    #[clap(long, conflicts_with_all = [
+        "target", "cpu", "cpu_features", "emit", "btf", "allow_bpf_trap",
+        "optimize", "export_symbols", "export", "unroll_loops",
+        "ignore_inline_never", "dump_module", "llvm_args",
+        "disable_expand_memcpy_in_order", "disable_memory_builtins",
+        "disable_math_builtins", "fatal_errors", "deploy",
+    ])]
+    relink_object: bool,
+
+    /// Stack frame size in bytes for --relink-object (default 4096)
+    #[clap(long, requires = "relink_object", value_parser = clap::value_parser!(i32).range(1..))]
+    stack_frame_size: Option<i32>,
+
+    /// Input bitcode files, object files with embedded bitcode, or static libraries.
+    /// With --relink-object, pass one native BPF relocatable object.
     #[clap(required = true)]
     inputs: Vec<PathBuf>,
 
@@ -475,6 +495,57 @@ where
     Ok(cli)
 }
 
+fn read_native_object(inputs: &[PathBuf]) -> anyhow::Result<Vec<u8>> {
+    let [input] = inputs else {
+        anyhow::bail!(
+            "--relink-object expects exactly one input; merge multiple objects with a relocatable link first"
+        );
+    };
+    let program = fs::read(input)
+        .with_context(|| format!("could not read {}", input.display()))?;
+    let object = object::File::parse(program.as_slice())
+        .with_context(|| format!("could not parse {}", input.display()))?;
+    anyhow::ensure!(
+        object.format() == BinaryFormat::Elf
+            && object.architecture() == Architecture::Bpf
+            && object.kind() == ObjectKind::Relocatable
+            && object.is_64()
+            && object.is_little_endian(),
+        "{} must be a little-endian 64-bit BPF relocatable ELF",
+        input.display()
+    );
+    anyhow::ensure!(
+        object.symbols().any(|symbol| {
+            symbol.name().is_ok_and(|name| name == "entrypoint")
+                && symbol.is_definition()
+                && symbol
+                    .section_index()
+                    .and_then(|index| object.section_by_index(index).ok())
+                    .is_some_and(|section| {
+                        section
+                            .name()
+                            .is_ok_and(|name| name.starts_with(".text"))
+                    })
+        }),
+        "{} is missing an entrypoint definition in a .text section",
+        input.display()
+    );
+    Ok(program)
+}
+
+fn write_sbpf_program(
+    program: &[u8],
+    output: &Path,
+    options: ProgramOptions,
+) -> anyhow::Result<Vec<u8>> {
+    let bytecode = link_program(program, options).map_err(|errors| {
+        anyhow::anyhow!("{}", SbpfLinkerError::format_errors(&errors))
+    })?;
+    fs::write(output, &bytecode)
+        .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
+    Ok(bytecode)
+}
+
 fn main() -> anyhow::Result<()> {
     let args = env::args().map(|arg| {
         if arg == "-flavor" { "--flavor".to_string() } else { arg }
@@ -506,6 +577,8 @@ fn main() -> anyhow::Result<()> {
         export,
         fatal_errors,
         deploy,
+        relink_object,
+        stack_frame_size,
         ..
     } = cli;
 
@@ -538,6 +611,28 @@ fn main() -> anyhow::Result<()> {
     };
 
     info!("command line: {:?}", env::args().collect::<Vec<_>>().join(" "));
+
+    let sbpf_optimization = if sbpf_optimize {
+        match dump_cfg_dir {
+            Some(dir) => OptimizationConfig::enabled().with_cfg_dump_dir(dir),
+            None => OptimizationConfig::enabled(),
+        }
+    } else {
+        OptimizationConfig::disabled()
+    };
+    if relink_object {
+        let program = read_native_object(&inputs)?;
+        write_sbpf_program(
+            &program,
+            &output,
+            ProgramOptions::new(
+                sbpf_optimization,
+                arch.0,
+                stack_frame_size.unwrap_or(4096),
+            ),
+        )?;
+        return Ok(());
+    }
 
     let export_symbols = export_symbols.map(fs::read_to_string).transpose()?;
     let math_builtins =
@@ -610,21 +705,6 @@ fn main() -> anyhow::Result<()> {
     }
 
     let program = fs::read(&output)?;
-    let sbpf_optimization = if sbpf_optimize {
-        match dump_cfg_dir {
-            Some(dir) => OptimizationConfig::enabled().with_cfg_dump_dir(dir),
-            None => OptimizationConfig::enabled(),
-        }
-    } else {
-        OptimizationConfig::disabled()
-    };
-    let bytecode = link_program(
-        &program,
-        ProgramOptions::new(sbpf_optimization, arch.0, stack_frame_size),
-    )
-    .map_err(|errors| {
-        anyhow::anyhow!("{}", SbpfLinkerError::format_errors(&errors))
-    })?;
 
     let src_name =
         output.file_stem().and_then(|s| s.to_str()).unwrap_or("main");
@@ -633,8 +713,11 @@ fn main() -> anyhow::Result<()> {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(format!("{src_name}.so"));
-    fs::write(&output_path, &bytecode)
-        .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
+    let bytecode = write_sbpf_program(
+        &program,
+        &output_path,
+        ProgramOptions::new(sbpf_optimization, arch.0, stack_frame_size),
+    )?;
 
     // Remove "lib" from the artifact and put it in target/deploy
     if deploy {
@@ -855,5 +938,24 @@ mod tests {
             )
             .unwrap()
         );
+    }
+
+    #[test]
+    fn test_relink_object_options() {
+        let args =
+            ["sbpf-linker", "--relink-object", "input.o", "-o", "program.so"];
+        let cli = CommandLine::try_parse_from(args).unwrap();
+        assert!(cli.relink_object);
+        assert!(matches!(cli.arch.0, SbpfArch::V3));
+        assert_eq!(cli.output, PathBuf::from("program.so"));
+        assert!(cli.stack_frame_size.is_none());
+
+        let override_args = args.into_iter().chain(["--stack-frame-size=512"]);
+        let cli = CommandLine::try_parse_from(override_args).unwrap();
+        assert_eq!(cli.stack_frame_size, Some(512));
+
+        let codegen_args = args.into_iter().chain(["--emit=llvm-ir"]);
+        let error = CommandLine::try_parse_from(codegen_args).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
     }
 }
