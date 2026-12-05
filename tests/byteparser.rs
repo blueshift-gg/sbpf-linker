@@ -141,6 +141,44 @@ fn rodata_relocation_handles_interior_text_target() {
 }
 
 #[test]
+fn rodata_relocation_handles_zero_sized_target() {
+    let (mut object, rodata) = create_object_with_rodata(8);
+    object.add_symbol(Symbol {
+        name: b"table".to_vec(),
+        value: 0,
+        size: 8,
+        kind: SymbolKind::Data,
+        scope: SymbolScope::Linkage,
+        weak: false,
+        section: SymbolSection::Section(rodata),
+        flags: SymbolFlags::None,
+    });
+    // A zero-sized static, e.g. `static EMPTY: [u64; 0]`, placed at the end
+    // of the section.
+    let empty = object.add_symbol(Symbol {
+        name: b"empty".to_vec(),
+        value: 8,
+        size: 0,
+        kind: SymbolKind::Data,
+        scope: SymbolScope::Linkage,
+        weak: false,
+        section: SymbolSection::Section(rodata),
+        flags: SymbolFlags::None,
+    });
+    add_rodata_relocation(&mut object, rodata, 0, empty, 0);
+
+    let program =
+        parse_object(object).expect("a zero-sized rodata symbol should parse");
+    assert!(program.data_section.get_nodes().iter().any(|node| {
+        matches!(
+            node,
+            ASTNode::ROData { rodata, offset }
+                if rodata.name == "empty" && *offset == 8
+        )
+    }));
+}
+
+#[test]
 fn rodata_relocation_rejects_32_bit_entries() {
     // The relocation types LLVM's BPF backend can emit for a 4-byte value.
     const R_BPF_64_ABS32: u32 = 3;
