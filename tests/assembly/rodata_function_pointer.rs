@@ -39,6 +39,6 @@ pub fn entrypoint(input: *mut u8) -> u64 {
     if (d.validate)(probe) { d.key[0] as u64 } else { 0 }
 }
 
-// CHECK: rodata[0]: byte {{.*}}161, 162, 163, 164, 165, 166, 167, 168, 177, 178, 179, 180, 181, 182, 183, 184, 193, 194, 195, 196, 197, 198, 199, 200, 209, 210, 211, 212, 213, 214, 215, 216
-// CHECK: rodata-relocation[0] -> text[{{.*}}] (always_true)
+// CHECK: rodata[8]: byte {{.*}}161, 162, 163, 164, 165, 166, 167, 168, 177, 178, 179, 180, 181, 182, 183, 184, 193, 194, 195, 196, 197, 198, 199, 200, 209, 210, 211, 212, 213, 214, 215, 216
+// CHECK: rodata-relocation[8] -> text[{{.*}}] (always_true)
 // CHECK: label always_true

@@ -120,11 +120,11 @@ pub fn entrypoint(input: *mut u8) -> u64 {
 // CHECK,inline_small: ldxdw r3, [r1+0x20]
 // CHECK,inline_small: ldxdw r1, [r1+0x28]
 
-// CHECK,helper_large: rodata-count: 1
-// CHECK,helper_large: rodata-label[0]: data_0000
-// CHECK,helper_large: rodata[0]: byte 3, 3, 3, 3, 3, 3, 3, 3
+// CHECK,helper_large: rodata-count: 2
+// CHECK,helper_large: rodata-label[8]: data_0008
+// CHECK,helper_large: rodata[8]: byte 3, 3, 3, 3, 3, 3, 3, 3
 // CHECK,helper_large: label entrypoint
 // CHECK,helper_large: add64 r1, 0x10
-// CHECK,helper_large: lddw r2, data_0000
+// CHECK,helper_large: lddw r2, data_0008
 // CHECK,helper_large: mov64 r3, 0x80
 // CHECK,helper_large: call sol_memcmp_

@@ -51,16 +51,16 @@ pub fn entrypoint(input: *mut u8) -> u64 {
     value.trailing_zeros() as u64
 }
 
-// CHECK,mixed: rodata[0]: byte 0, 1, 2, 7, 3, 13, 8, 19
-// CHECK,mixed: rodata[64]: byte 3, 3, 3, 3, 3, 3, 3, 3
-// CHECK,mixed: lddw r{{[0-9]+}}, rodata[64]
-// CHECK,mixed: lddw r{{[0-9]+}}, rodata[0]
+// CHECK,mixed: rodata[8]: byte 0, 1, 2, 7, 3, 13, 8, 19
+// CHECK,mixed: rodata[72]: byte 3, 3, 3, 3, 3, 3, 3, 3
+// CHECK,mixed: lddw r{{[0-9]+}}, rodata[72]
+// CHECK,mixed: lddw r{{[0-9]+}}, rodata[8]
 
-// CHECK,anon_only: rodata[0]: byte 0, 1, 2, 7, 3, 13, 8, 19
-// CHECK,anon_only-NOT: rodata[64]:
-// CHECK,anon_only: lddw r{{[0-9]+}}, rodata[0]
+// CHECK,anon_only: rodata[8]: byte 0, 1, 2, 7, 3, 13, 8, 19
+// CHECK,anon_only-NOT: rodata[72]:
+// CHECK,anon_only: lddw r{{[0-9]+}}, rodata[8]
 
-// CHECK,named_only: rodata-count: 1
-// CHECK,named_only: rodata[0]: byte 3, 3, 3, 3, 3, 3, 3, 3
-// CHECK,named_only-NOT: rodata[32]:
-// CHECK,named_only: lddw r{{[0-9]+}}, rodata[0]
+// CHECK,named_only: rodata-count: 2
+// CHECK,named_only: rodata[8]: byte 3, 3, 3, 3, 3, 3, 3, 3
+// CHECK,named_only-NOT: rodata[40]:
+// CHECK,named_only: lddw r{{[0-9]+}}, rodata[8]
