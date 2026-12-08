@@ -105,10 +105,8 @@ pub fn parse_bytecode(
             if symbol.kind() == object::SymbolKind::Section {
                 continue;
             }
-            assert!(
-                symbol.size() > 0,
-                "non-STT_SECTION rodata symbol has size 0"
-            );
+            // A zero-sized static (e.g. `static EMPTY: [u64; 0]`) still has an
+            // address that code can take, so it is kept as an empty entry.
 
             let data = ro_section.data().unwrap();
             let bytes: Vec<Number> = (0..symbol.size())
@@ -625,7 +623,8 @@ fn find_rodata_entry(
 ) -> Option<&RodataEntry> {
     entries.iter().find(|entry| {
         entry.section_index == section
-            && (entry.address..entry.address + entry.size).contains(&address)
+            && ((entry.address..entry.address + entry.size).contains(&address)
+                || (entry.size == 0 && entry.address == address))
     })
 }
 
