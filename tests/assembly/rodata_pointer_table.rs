@@ -32,11 +32,11 @@ pub fn entrypoint(x: *mut u8) -> u64 {
     REGISTRY[i].0[0] as u64
 }
 
-// CHECK: rodata[0]: byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
-// CHECK: rodata[32]: byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-// CHECK: rodata[64]: byte 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
-// CHECK: rodata[96]: byte 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
-// CHECK: rodata-relocation[128] -> rodata[0] (AUTH0)
-// CHECK: rodata-relocation[136] -> rodata[32] (AUTH1)
-// CHECK: rodata-relocation[144] -> rodata[64] (AUTH2)
-// CHECK: rodata-relocation[152] -> rodata[96] (AUTH3)
+// CHECK: rodata[8]: byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+// CHECK: rodata[40]: byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
+// CHECK: rodata[72]: byte 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3
+// CHECK: rodata[104]: byte 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4
+// CHECK: rodata-relocation[136] -> rodata[8] (AUTH0)
+// CHECK: rodata-relocation[144] -> rodata[40] (AUTH1)
+// CHECK: rodata-relocation[152] -> rodata[72] (AUTH2)
+// CHECK: rodata-relocation[160] -> rodata[104] (AUTH3)

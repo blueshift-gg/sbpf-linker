@@ -20,7 +20,7 @@ pub extern "C" fn entrypoint(input: *const u8) -> u64 {
     (s.len() + k) as u64
 }
 
-// CHECK: rodata-count: 1
-// CHECK: rodata[0]: byte{{ *$}}
+// CHECK: rodata-count: 2
+// CHECK: rodata[8]: byte{{ *$}}
 // CHECK: label entrypoint
 // CHECK: lddw
