@@ -501,6 +501,57 @@ where
     Ok(cli)
 }
 
+fn read_native_object(inputs: &[PathBuf]) -> anyhow::Result<Vec<u8>> {
+    let [input] = inputs else {
+        anyhow::bail!(
+            "--relink-object expects exactly one input; merge multiple objects with a relocatable link first"
+        );
+    };
+    let program = fs::read(input)
+        .with_context(|| format!("could not read {}", input.display()))?;
+    let object = object::File::parse(program.as_slice())
+        .with_context(|| format!("could not parse {}", input.display()))?;
+    anyhow::ensure!(
+        object.format() == BinaryFormat::Elf
+            && object.architecture() == Architecture::Bpf
+            && object.kind() == ObjectKind::Relocatable
+            && object.is_64()
+            && object.is_little_endian(),
+        "{} must be a little-endian 64-bit BPF relocatable ELF",
+        input.display()
+    );
+    anyhow::ensure!(
+        object.symbols().any(|symbol| {
+            symbol.name().is_ok_and(|name| name == "entrypoint")
+                && symbol.is_definition()
+                && symbol
+                    .section_index()
+                    .and_then(|index| object.section_by_index(index).ok())
+                    .is_some_and(|section| {
+                        section
+                            .name()
+                            .is_ok_and(|name| name.starts_with(".text"))
+                    })
+        }),
+        "{} is missing an entrypoint definition in a .text section",
+        input.display()
+    );
+    Ok(program)
+}
+
+fn write_sbpf_program(
+    program: &[u8],
+    output: &Path,
+    options: ProgramOptions,
+) -> anyhow::Result<Vec<u8>> {
+    let bytecode = link_program(program, options).map_err(|errors| {
+        anyhow::anyhow!("{}", SbpfLinkerError::format_errors(&errors))
+    })?;
+    fs::write(output, &bytecode)
+        .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
+    Ok(bytecode)
+}
+
 fn main() -> anyhow::Result<()> {
     let args = env::args().map(|arg| {
         if arg == "-flavor" { "--flavor".to_string() } else { arg }
@@ -577,40 +628,7 @@ fn main() -> anyhow::Result<()> {
         OptimizationConfig::disabled()
     };
     if relink_object {
-        let [input] = inputs.as_slice() else {
-            anyhow::bail!(
-                "--relink-object expects exactly one input; merge multiple objects with a relocatable link first"
-            );
-        };
-        let mut program = fs::read(input)
-            .with_context(|| format!("could not read {}", input.display()))?;
-        let object = object::File::parse(program.as_slice())
-            .with_context(|| format!("could not parse {}", input.display()))?;
-        anyhow::ensure!(
-            object.format() == BinaryFormat::Elf
-                && object.architecture() == Architecture::Bpf
-                && object.kind() == ObjectKind::Relocatable
-                && object.is_64()
-                && object.is_little_endian(),
-            "{} must be a little-endian 64-bit BPF relocatable ELF",
-            input.display()
-        );
-        anyhow::ensure!(
-            object.symbols().any(|symbol| {
-                symbol.name().is_ok_and(|name| name == "entrypoint")
-                    && symbol.is_definition()
-                    && symbol
-                        .section_index()
-                        .and_then(|index| object.section_by_index(index).ok())
-                        .is_some_and(|section| {
-                            section
-                                .name()
-                                .is_ok_and(|name| name.starts_with(".text"))
-                        })
-            }),
-            "{} is missing an entrypoint definition in a .text section",
-            input.display()
-        );
+        let mut program = read_native_object(&inputs)?;
         if let Some(path) = builtins {
             let builtins = fs::read(&path).with_context(|| {
                 format!("could not read {}", path.display())
@@ -730,15 +748,11 @@ fn main() -> anyhow::Result<()> {
         .parent()
         .unwrap_or_else(|| Path::new("."))
         .join(format!("{src_name}.so"));
-    let bytecode = link_program(
+    let bytecode = write_sbpf_program(
         &program,
+        &output_path,
         ProgramOptions::new(sbpf_optimization, arch.0, stack_frame_size),
-    )
-    .map_err(|errors| {
-        anyhow::anyhow!("{}", SbpfLinkerError::format_errors(&errors))
-    })?;
-    fs::write(&output_path, &bytecode)
-        .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
+    )?;
 
     // Remove "lib" from the artifact and put it in target/deploy
     if deploy {
