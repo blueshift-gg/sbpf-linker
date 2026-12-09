@@ -3,6 +3,7 @@ use aya_rustc_llvm_proxy as _;
 
 pub mod byteparser;
 pub mod fuse_args_stack;
+pub mod merge;
 use std::collections::HashSet;
 use std::io;
 
@@ -38,6 +39,8 @@ pub enum SbpfLinkerError {
         argument_start: i32,
         argument_end: i32,
     },
+    #[error("Error merging the builtins object. Error detail: ({0}).")]
+    BuiltinsMergeError(String),
     #[error("Instruction Parse Error. Error detail: ({0}).")]
     InstructionParseError(String),
     #[error(

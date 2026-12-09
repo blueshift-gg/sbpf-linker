@@ -27,7 +27,7 @@ use tracing_tree::HierarchicalLayer;
 
 use sbpf_linker::{
     OptimizationConfig, ProgramOptions, SbpfArch, SbpfLinkerError,
-    link_program,
+    link_program, merge::merge_builtins,
 };
 
 const MATH_BUILTINS: [&str; 47] = [
@@ -398,6 +398,12 @@ struct CommandLine {
     ])]
     relink_object: bool,
 
+    /// With --relink-object, a BPF relocatable object that defines compiler
+    /// builtins. Calls the input leaves undefined, such as `memcpy` or
+    /// `__multi3`, are resolved against it
+    #[clap(long, value_name = "path", requires = "relink_object")]
+    builtins: Option<PathBuf>,
+
     /// Stack frame size in bytes for --relink-object (default 4096)
     #[clap(long, requires = "relink_object", value_parser = clap::value_parser!(i32).range(1..))]
     stack_frame_size: Option<i32>,
@@ -578,6 +584,7 @@ fn main() -> anyhow::Result<()> {
         fatal_errors,
         deploy,
         relink_object,
+        builtins,
         stack_frame_size,
         ..
     } = cli;
@@ -621,16 +628,44 @@ fn main() -> anyhow::Result<()> {
         OptimizationConfig::disabled()
     };
     if relink_object {
-        let program = read_native_object(&inputs)?;
-        write_sbpf_program(
-            &program,
-            &output,
-            ProgramOptions::new(
-                sbpf_optimization,
-                arch.0,
-                stack_frame_size.unwrap_or(4096),
-            ),
-        )?;
+        let mut program = read_native_object(&inputs)?;
+        if let Some(path) = builtins {
+            let builtins = fs::read(&path).with_context(|| {
+                format!("could not read {}", path.display())
+            })?;
+            if let Some(merged) = merge_builtins(&program, &builtins)
+                .with_context(|| {
+                    format!("could not merge {}", path.display())
+                })?
+            {
+                program = merged;
+            }
+        }
+        let options = ProgramOptions::new(
+            sbpf_optimization,
+            arch.0,
+            stack_frame_size.unwrap_or(4096),
+        );
+        // There is no LLVM link to export a missing symbol from, so it has
+        // to come from the object or `--builtins`.
+        let bytecode =
+            link_program(&program, options).map_err(|errors| {
+                let errors = errors
+                .iter()
+                .map(|error| match error {
+                    SbpfLinkerError::MissingExportSymbol { symbol } => format!(
+                        "Symbol {symbol} is undefined. Define it in the \
+                         input object, or pass an object that defines it \
+                         with `--builtins`."
+                    ),
+                    error => error.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+                anyhow::anyhow!(errors)
+            })?;
+        fs::write(&output, &bytecode)
+            .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
         return Ok(());
     }
 
