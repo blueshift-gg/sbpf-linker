@@ -1,7 +1,9 @@
 use crate::{ProgramOptions, SbpfLinkerError};
 
 use sbpf_assembler::ast::{AST, build_program};
-use sbpf_assembler::astnode::{ASTNode, GlobalDecl, Label, ROData};
+use sbpf_assembler::astnode::{
+    ASTNode, GlobalDecl, Label, ROData, reserve_synthetic_label,
+};
 use sbpf_assembler::section::DebugSection;
 use sbpf_assembler::{ProgramLayout, SbpfArch, Token};
 use sbpf_common::{
@@ -15,7 +17,7 @@ use object::{
     SectionIndex,
 };
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::fuse_args_stack::{
     FunctionRange, diagnose_stack_arg_overlaps, rewrite_r11_stack_args,
@@ -95,7 +97,13 @@ pub fn parse_bytecode(
     let mut pending_rodata: Vec<RodataEntry> = Vec::new();
 
     let mut function_starts = Vec::new();
+    // Reserve all input names, including undefined symbols, before generating
+    // labels for relocation targets.
+    let mut reserved_names = HashSet::new();
     for symbol in obj.symbols() {
+        if let Ok(name) = symbol.name() {
+            reserved_names.insert(name.to_owned());
+        }
         if let Some(ro_section) = symbol
             .section_index()
             .and_then(|section_index| ro_sections.get(&section_index))
@@ -178,12 +186,15 @@ pub fn parse_bytecode(
             .collect();
         section_entries.sort_by_key(|e| e.address);
 
-        let gap_entry = |start: u64, end: u64| RodataEntry {
+        let mut gap_entry = |start: u64, end: u64| RodataEntry {
             section_index: *section_index,
             address: start,
             address_out: 0,
             size: end - start,
-            name: format!(".rodata.__anon_{:#x}_{start:#x}", section_index.0),
+            name: reserve_synthetic_label(
+                format!(".rodata.__anon_{:#x}_{start:#x}", section_index.0),
+                &mut reserved_names,
+            ),
             bytes: section_data[start as usize..end as usize]
                 .iter()
                 .map(|&b| Number::Int(i64::from(b)))
@@ -214,6 +225,7 @@ pub fn parse_bytecode(
     let reserved: u64 = if pending_rodata.is_empty() { 0 } else { 8 };
     let mut rodata_size = reserved;
     let mut leading_padding = reserved;
+    let mut rodata_alignment = 1u64;
     let mut previous_entry: Option<&mut RodataEntry> = None;
     let mut rodata_section_bases: HashMap<SectionIndex, u64> = HashMap::new();
 
@@ -221,6 +233,7 @@ pub fn parse_bytecode(
         pending_rodata.chunk_by_mut(|a, b| a.section_index == b.section_index)
     {
         let section = &ro_sections[&entries[0].section_index];
+        rodata_alignment = rodata_alignment.max(section.align());
         let section_base =
             rodata_size.next_multiple_of(section.align().max(1));
         rodata_section_bases.insert(entries[0].section_index, section_base);
@@ -318,6 +331,7 @@ pub fn parse_bytecode(
                     &pending_rodata,
                     &mut rodata_target_labels,
                     &mut rodata_target_nodes,
+                    &mut reserved_names,
                 )
                 .or_else(|| {
                     resolve_text_label(
@@ -327,6 +341,7 @@ pub fn parse_bytecode(
                         text_size,
                         &mut labels_by_offset,
                         &mut synthetic_labels_by_offset,
+                        &mut reserved_names,
                     )
                 })
                 .ok_or_else(|| {
@@ -344,6 +359,9 @@ pub fn parse_bytecode(
     }
 
     ast.set_rodata_size(rodata_size);
+    // Offsets above are aligned from the start of rodata. On v0 that start
+    // comes after the text, so the assembler pads it to this alignment.
+    ast.set_rodata_alignment(rodata_alignment);
 
     for section in obj.sections() {
         if let Some(&section_base) = text_section_bases.get(&section.index()) {
@@ -431,6 +449,7 @@ pub fn parse_bytecode(
                             &pending_rodata,
                             &mut rodata_target_labels,
                             &mut rodata_target_nodes,
+                            &mut reserved_names,
                         )
                         .or_else(|| {
                             resolve_text_label(
@@ -440,6 +459,7 @@ pub fn parse_bytecode(
                                 text_size,
                                 &mut labels_by_offset,
                                 &mut synthetic_labels_by_offset,
+                                &mut reserved_names,
                             )
                         })
                         .ok_or_else(|| {
@@ -481,6 +501,7 @@ pub fn parse_bytecode(
                                 target_offset,
                                 &mut labels_by_offset,
                                 &mut synthetic_labels_by_offset,
+                                &mut reserved_names,
                                 || {
                                     format!(
                                         ".__sbpf_section_call_{target_offset:x}"
@@ -521,7 +542,10 @@ pub fn parse_bytecode(
     if leading_padding > 0 {
         ast.rodata_nodes.push(ASTNode::ROData {
             rodata: ROData {
-                name: String::from(".rodata.__reserved"),
+                name: reserve_synthetic_label(
+                    String::from(".rodata.__reserved"),
+                    &mut reserved_names,
+                ),
                 args: vec![
                     Token::Directive(String::from("byte"), 0..1),
                     Token::VectorLiteral(
@@ -769,6 +793,7 @@ fn resolve_rodata_label(
     entries: &[RodataEntry],
     labels: &mut HashMap<u64, String>,
     nodes: &mut Vec<ASTNode>,
+    reserved_names: &mut HashSet<String>,
 ) -> Option<String> {
     let entry = find_rodata_entry(entries, section, address)?;
     let offset = entry.address_out + address - entry.address;
@@ -779,7 +804,10 @@ fn resolve_rodata_label(
         return Some(name.clone());
     }
 
-    let name = format!(".rodata.__at__{offset:#x}");
+    let name = reserve_synthetic_label(
+        format!(".rodata.__at__{offset:#x}"),
+        reserved_names,
+    );
     nodes.push(ASTNode::ROData {
         rodata: ROData {
             name: name.clone(),
@@ -802,14 +830,19 @@ fn resolve_text_label(
     text_size: u64,
     labels: &mut HashMap<u64, String>,
     synthetic_labels: &mut HashMap<u64, String>,
+    reserved_names: &mut HashSet<String>,
 ) -> Option<String> {
     let offset = section_bases
         .get(&section)?
         .checked_add(address)
         .filter(|offset| *offset < text_size)?;
-    Some(text_label_at(offset, labels, synthetic_labels, || {
-        format!(".text.__at__{offset:#x}")
-    }))
+    Some(text_label_at(
+        offset,
+        labels,
+        synthetic_labels,
+        reserved_names,
+        || format!(".text.__at__{offset:#x}"),
+    ))
 }
 
 /// Returns the label at text `offset`, synthesizing one if none exists.
@@ -817,14 +850,19 @@ fn text_label_at(
     offset: u64,
     labels: &mut HashMap<u64, String>,
     synthetic_labels: &mut HashMap<u64, String>,
+    reserved_names: &mut HashSet<String>,
     synthetic_name: impl FnOnce() -> String,
 ) -> String {
     if let Some(name) = labels.get(&offset) {
         return name.clone();
     }
 
-    let name =
-        synthetic_labels.entry(offset).or_insert_with(synthetic_name).clone();
+    let name = synthetic_labels
+        .entry(offset)
+        .or_insert_with(|| {
+            reserve_synthetic_label(synthetic_name(), reserved_names)
+        })
+        .clone();
     labels.insert(offset, name.clone());
     name
 }
