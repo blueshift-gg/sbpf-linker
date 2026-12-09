@@ -208,12 +208,14 @@ pub fn parse_bytecode(
 
     // Calculate each rodata section's aligned output offset.
     let mut rodata_size = 0u64;
+    let mut rodata_alignment = 1u64;
     let mut previous_entry: Option<&mut RodataEntry> = None;
 
     for entries in
         pending_rodata.chunk_by_mut(|a, b| a.section_index == b.section_index)
     {
         let section = &ro_sections[&entries[0].section_index];
+        rodata_alignment = rodata_alignment.max(section.align());
         let section_base =
             rodata_size.next_multiple_of(section.align().max(1));
 
@@ -332,6 +334,9 @@ pub fn parse_bytecode(
 
     let mut debug_sections = Vec::default();
     ast.set_rodata_size(rodata_size);
+    // Offsets above are aligned from the start of rodata. On v0 that start
+    // comes after the text, so the assembler pads it to this alignment.
+    ast.set_rodata_alignment(rodata_alignment);
 
     for section in obj.sections() {
         if let Some(&section_base) = text_section_bases.get(&section.index()) {
