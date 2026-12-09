@@ -501,7 +501,9 @@ fn render_rodata_relocations<A: TestArch>(
                 });
 
                 let Some(symbol) = symbol else {
-                    if rodata.name.starts_with(".rodata.__at__") {
+                    if rodata.name.starts_with(".rodata.__at__")
+                        || rodata.name == ".rodata.__reserved"
+                    {
                         continue;
                     }
 

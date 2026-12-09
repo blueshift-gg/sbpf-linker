@@ -25,6 +25,6 @@ pub struct Record {
 #[unsafe(no_mangle)]
 pub static RECORD: Record = Record { pointers: [&RECORD.value; 2], value: 42 };
 
-// CHECK: rodata-count: 2
-// CHECK: rodata-relocation[0] -> rodata[16] (.rodata.__at__0x10)
-// CHECK-NEXT: rodata-relocation[8] -> rodata[16] (.rodata.__at__0x10)
+// CHECK: rodata-count: 3
+// CHECK: rodata-relocation[8] -> rodata[24] (.rodata.__at__0x18)
+// CHECK-NEXT: rodata-relocation[16] -> rodata[24] (.rodata.__at__0x18)

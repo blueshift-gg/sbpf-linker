@@ -207,7 +207,13 @@ pub fn parse_bytecode(
     pending_rodata.sort_by_key(|e| (e.section_index.0, e.address));
 
     // Calculate each rodata section's aligned output offset.
-    let mut rodata_size = 0u64;
+    // SBPF v3 maps rodata at address 0, and Rust assumes no object lives
+    // there: a reference to one would compare equal to null. Leave the first
+    // 8 bytes empty so nothing lands at 0. v0 gets the same layout so both
+    // arches place rodata identically.
+    let reserved: u64 = if pending_rodata.is_empty() { 0 } else { 8 };
+    let mut rodata_size = reserved;
+    let mut leading_padding = reserved;
     let mut previous_entry: Option<&mut RodataEntry> = None;
 
     for entries in
@@ -219,12 +225,14 @@ pub fn parse_bytecode(
 
         // Check if padding bytes are required before the next rodata section and apply if needed.
         let padding = (section_base - rodata_size) as usize;
-        if let Some(previous) = previous_entry.take()
-            && padding > 0
-        {
-            previous
-                .bytes
-                .resize(previous.bytes.len() + padding, Number::Int(0));
+        match previous_entry.take() {
+            Some(previous) if padding > 0 => {
+                previous
+                    .bytes
+                    .resize(previous.bytes.len() + padding, Number::Int(0));
+            }
+            Some(_) => {}
+            None => leading_padding = section_base,
         }
 
         for entry in &mut *entries {
@@ -514,6 +522,22 @@ pub fn parse_bytecode(
         }
     }
 
+    if leading_padding > 0 {
+        ast.rodata_nodes.push(ASTNode::ROData {
+            rodata: ROData {
+                name: String::from(".rodata.__reserved"),
+                args: vec![
+                    Token::Directive(String::from("byte"), 0..1),
+                    Token::VectorLiteral(
+                        vec![Number::Int(0); leading_padding as usize],
+                        0..1,
+                    ),
+                ],
+                span: 0..1,
+            },
+            offset: 0,
+        });
+    }
     ast.rodata_nodes.extend(rodata_target_nodes);
     for entry in pending_rodata {
         ast.rodata_nodes.push(ASTNode::ROData {
