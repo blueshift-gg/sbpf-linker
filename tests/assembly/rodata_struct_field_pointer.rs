@@ -29,6 +29,6 @@ pub fn entrypoint(input: *mut u8) -> u64 {
     keys[index & 1][index] as u64
 }
 
-// CHECK: rodata[0]: byte 7, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
-// CHECK: rodata-relocation[40] -> rodata[8] (.rodata.__at__0x8)
-// CHECK: rodata-relocation[48] -> rodata[8] (.rodata.__at__0x8)
+// CHECK: rodata[8]: byte 7, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
+// CHECK: rodata-relocation[48] -> rodata[16] (.rodata.__at__0x10)
+// CHECK: rodata-relocation[56] -> rodata[16] (.rodata.__at__0x10)

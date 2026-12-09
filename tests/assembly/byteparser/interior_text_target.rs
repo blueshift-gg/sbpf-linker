@@ -23,5 +23,5 @@ unsafe impl Sync for Pointer {}
 #[unsafe(no_mangle)]
 pub static TABLE: Pointer = Pointer((entrypoint as *const u8).wrapping_add(8));
 
-// CHECK: rodata-relocation[0] -> text[8] (.text.__at__0x8)
+// CHECK: rodata-relocation[8] -> text[8] (.text.__at__0x8)
 // CHECK: 0008: label .text.__at__0x8
