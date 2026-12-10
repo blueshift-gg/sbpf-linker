@@ -10,6 +10,10 @@ use std::{
 };
 
 use either::Either;
+use gimli::{
+    AttributeValue, DW_AT_high_pc, DW_AT_location, DW_AT_low_pc, DW_AT_name,
+    Dwarf, EndianSlice, LittleEndian, Operation, SectionId,
+};
 use object::{File, Object as _, ObjectSection as _, ObjectSymbol as _};
 use sbpf_assembler::{
     OptimizationConfig, SbpfArch,
@@ -365,6 +369,10 @@ fn render_emitted_program<A: TestArch>(path: &Path) -> anyhow::Result<String> {
         }
     }
 
+    if !parse_result.debug_sections.is_empty() {
+        out.extend(render_debug_info(&path.with_extension("so"))?);
+    }
+
     Ok(out.join("\n"))
 }
 
@@ -640,4 +648,80 @@ fn render_rodata_relocations<A: TestArch>(
         }
     }
     Ok(relocation_lines.into_values().collect())
+}
+
+fn render_debug_info(so_path: &Path) -> anyhow::Result<Vec<String>> {
+    let bytes = fs::read(so_path)?;
+    let elf = File::parse(&*bytes)?;
+    let dwarf = Dwarf::load(|id: SectionId| -> anyhow::Result<_> {
+        let data = match elf.section_by_name(id.name()) {
+            Some(section) => section.data()?,
+            None => &[],
+        };
+        Ok(EndianSlice::new(data, LittleEndian))
+    })?;
+
+    let mut out = Vec::new();
+    let mut subprogram_ranges = Vec::new();
+    let mut units = dwarf.units();
+    while let Some(header) = units.next()? {
+        let unit = dwarf.unit(header)?;
+        let encoding = unit.encoding();
+        let mut entries = unit.entries();
+        while let Some(entry) = entries.next_dfs()? {
+            if entry.tag() == gimli::DW_TAG_subprogram {
+                let Some(low_attr) = entry.attr_value(DW_AT_low_pc) else {
+                    continue;
+                };
+                let Some(low_pc) = dwarf.attr_address(&unit, low_attr)? else {
+                    continue;
+                };
+                let high_pc = match entry.attr_value(DW_AT_high_pc) {
+                    Some(AttributeValue::Udata(size)) => low_pc + size,
+                    Some(attr) => {
+                        dwarf.attr_address(&unit, attr)?.unwrap_or(low_pc)
+                    }
+                    None => low_pc,
+                };
+                subprogram_ranges.push((low_pc, high_pc));
+                out.push(String::from("DW_TAG_subprogram"));
+                out.push(format!("  DW_AT_low_pc ({low_pc:#x})"));
+                if let Some(attr) = entry.attr_value(DW_AT_name) {
+                    let name = dwarf.attr_string(&unit, attr)?.to_string()?;
+                    out.push(format!("  DW_AT_name (\"{name}\")"));
+                }
+            } else if entry.tag() == gimli::DW_TAG_variable {
+                let Some(AttributeValue::Exprloc(expr)) =
+                    entry.attr_value(DW_AT_location)
+                else {
+                    continue;
+                };
+                let Some(Operation::Address { address }) =
+                    expr.operations(encoding).next()?
+                else {
+                    continue;
+                };
+                out.push(String::from("DW_TAG_variable"));
+                if let Some(attr) = entry.attr_value(DW_AT_name) {
+                    let name = dwarf.attr_string(&unit, attr)?.to_string()?;
+                    out.push(format!("  DW_AT_name (\"{name}\")"));
+                }
+                out.push(format!(
+                    "  DW_AT_location (DW_OP_addr {address:#x})"
+                ));
+            }
+        }
+    }
+
+    subprogram_ranges.sort();
+    for pair in subprogram_ranges.windows(2) {
+        let (low_a, high_a) = pair[0];
+        let (low_b, _) = pair[1];
+        anyhow::ensure!(
+            high_a <= low_b,
+            "overlapping DW_TAG_subprogram ranges: [{low_a:#x}..{high_a:#x}) overlaps {low_b:#x}"
+        );
+    }
+
+    Ok(out)
 }
