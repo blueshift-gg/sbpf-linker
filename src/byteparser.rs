@@ -2,6 +2,7 @@ use crate::{ProgramOptions, SbpfLinkerError};
 
 use sbpf_assembler::ast::{AST, build_program};
 use sbpf_assembler::astnode::{ASTNode, GlobalDecl, Label, ROData};
+use sbpf_assembler::header::ProgramHeader;
 use sbpf_assembler::section::DebugSection;
 use sbpf_assembler::{ProgramLayout, SbpfArch, Token};
 use sbpf_common::{
@@ -215,6 +216,7 @@ pub fn parse_bytecode(
     let mut rodata_size = reserved;
     let mut leading_padding = reserved;
     let mut previous_entry: Option<&mut RodataEntry> = None;
+    let mut rodata_section_bases: HashMap<SectionIndex, u64> = HashMap::new();
 
     for entries in
         pending_rodata.chunk_by_mut(|a, b| a.section_index == b.section_index)
@@ -222,6 +224,7 @@ pub fn parse_bytecode(
         let section = &ro_sections[&entries[0].section_index];
         let section_base =
             rodata_size.next_multiple_of(section.align().max(1));
+        rodata_section_bases.insert(entries[0].section_index, section_base);
 
         // Check if padding bytes are required before the next rodata section and apply if needed.
         let padding = (section_base - rodata_size) as usize;
@@ -241,6 +244,9 @@ pub fn parse_bytecode(
 
         rodata_size = section_base + section.size();
         previous_entry = entries.last_mut();
+    }
+    for &section_index in ro_sections.keys() {
+        rodata_section_bases.entry(section_index).or_insert(rodata_size);
     }
 
     // Map each rodata relocation to its output offset and target label.
@@ -338,7 +344,6 @@ pub fn parse_bytecode(
         }
     }
 
-    let mut debug_sections = Vec::default();
     ast.set_rodata_size(rodata_size);
 
     for section in obj.sections() {
@@ -510,15 +515,6 @@ pub fn parse_bytecode(
                     errors.push(error);
                 }
             }
-        } else if let Ok(section_name) = section.name()
-            && section_name.starts_with(".debug_")
-        {
-            // So we have debug sections, keep them around.
-            debug_sections.push(DebugSection::new(
-                section_name,
-                0, // will compute during emitting
-                section.data().unwrap().to_vec(),
-            ));
         }
     }
 
@@ -627,7 +623,27 @@ pub fn parse_bytecode(
     match build_program(ast, arch, optimization) {
         Ok(mut parse_result) => {
             if compile_errors.is_empty() {
-                parse_result.debug_sections = debug_sections;
+                let (text_vaddr, rodata_vaddr) = if arch.is_v3() {
+                    (
+                        ProgramHeader::V3_BYTECODE_VADDR,
+                        ProgramHeader::V3_RODATA_VADDR,
+                    )
+                } else {
+                    let ph_count =
+                        if parse_result.prog_is_static { 0 } else { 3 };
+                    let text_vaddr = 64 + ph_count * 56;
+                    (
+                        text_vaddr,
+                        text_vaddr + parse_result.code_section.get_size(),
+                    )
+                };
+                parse_result.debug_sections = relocate_debug_sections(
+                    &obj,
+                    &text_section_bases,
+                    &rodata_section_bases,
+                    text_vaddr,
+                    rodata_vaddr,
+                )?;
                 Ok(parse_result)
             } else {
                 Err(SbpfLinkerError::from_compile_errors(compile_errors))
@@ -638,6 +654,113 @@ pub fn parse_bytecode(
             Err(SbpfLinkerError::from_compile_errors(compile_errors))
         }
     }
+}
+
+fn relocate_debug_sections(
+    obj: &File<'_>,
+    text_section_bases: &HashMap<SectionIndex, u64>,
+    rodata_section_bases: &HashMap<SectionIndex, u64>,
+    text_vaddr: u64,
+    rodata_vaddr: u64,
+) -> Result<Vec<DebugSection>, Vec<SbpfLinkerError>> {
+    let mut section_bases: HashMap<SectionIndex, u64> =
+        text_section_bases
+            .iter()
+            .map(|(&index, &base)| (index, text_vaddr.wrapping_add(base)))
+            .chain(rodata_section_bases.iter().map(|(&index, &base)| {
+                (index, rodata_vaddr.wrapping_add(base))
+            }))
+            .collect();
+    for section in obj.sections() {
+        if section.name().is_ok_and(|name| name.starts_with(".debug_")) {
+            section_bases.insert(section.index(), 0);
+        }
+    }
+
+    let mut debug_sections = Vec::new();
+    let mut errors = Vec::new();
+
+    for section in obj.sections() {
+        let Some(section_name) =
+            section.name().ok().filter(|name| name.starts_with(".debug_"))
+        else {
+            continue;
+        };
+
+        let mut data =
+            section.data().map_err(|error| vec![error.into()])?.to_vec();
+
+        for (rel_offset, rel) in section.relocations() {
+            let relocation_error =
+                |detail: &str| SbpfLinkerError::DebugRelocationError {
+                    section: section_name.to_owned(),
+                    address: rel_offset,
+                    detail: detail.to_owned(),
+                };
+
+            let result: Result<(), SbpfLinkerError> = (|| {
+                let is_32_bit = is_32_bit_relocation(&rel);
+                let byte_len = if is_32_bit { 4 } else { 8 };
+
+                let Symbol(symbol_index) = rel.target() else {
+                    return Err(relocation_error("invalid relocation target"));
+                };
+                let symbol = obj.symbol_by_index(symbol_index)?;
+                let target_section =
+                    symbol.section_index().ok_or_else(|| {
+                        relocation_error("relocation target has no section")
+                    })?;
+                let section_base =
+                    *section_bases.get(&target_section).ok_or_else(|| {
+                        relocation_error(
+                            "relocation target is not text, rodata, or debug",
+                        )
+                    })?;
+                let base = section_base.wrapping_add(symbol.address());
+
+                let start = usize::try_from(rel_offset)
+                    .ok()
+                    .and_then(|start| {
+                        start
+                            .checked_add(byte_len)
+                            .filter(|&end| end <= data.len())
+                            .map(|_| start)
+                    })
+                    .ok_or_else(|| {
+                        relocation_error("relocation location out of bounds")
+                    })?;
+                let slot = &mut data[start..start + byte_len];
+
+                let addend = if !rel.has_implicit_addend() {
+                    rel.addend() as u64
+                } else if is_32_bit {
+                    u64::from(u32::from_le_bytes(slot.try_into().unwrap()))
+                } else {
+                    u64::from_le_bytes(slot.try_into().unwrap())
+                };
+                let value = base.wrapping_add(addend);
+                if is_32_bit {
+                    slot.copy_from_slice(&(value as u32).to_le_bytes());
+                } else {
+                    slot.copy_from_slice(&value.to_le_bytes());
+                }
+
+                Ok(())
+            })();
+
+            if let Err(error) = result {
+                errors.push(error);
+            }
+        }
+
+        debug_sections.push(DebugSection::new(
+            section_name,
+            0, // will compute during emitting
+            data,
+        ));
+    }
+
+    if errors.is_empty() { Ok(debug_sections) } else { Err(errors) }
 }
 
 fn find_rodata_entry(
