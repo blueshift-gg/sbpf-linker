@@ -1,6 +1,6 @@
 // assembly-output: ptx-linker
 // ignore-sbpf-arch: v0
-// compile-flags: --crate-type bin -C opt-level=3 -C panic=abort
+// compile-flags: --crate-type bin -C opt-level=3 -C panic=abort -C debuginfo=2 -C link-arg=--btf
 
 #![no_std]
 #![no_main]
@@ -39,3 +39,9 @@ pub fn entrypoint(input: u64) -> u64 {
 // CHECK: call add_six
 // CHECK-NOT: r11
 // CHECK: exit
+
+// The rewritten stack-argument instructions still contribute to the range.
+// CHECK: function symbol add_six (0x[[#%x,ADD_SIX:]]..0x[[#%x,ADD_SIX_END:]])
+// CHECK: DW_AT_low_pc (0x[[#ADD_SIX]])
+// CHECK-NEXT: DW_AT_name ("add_six")
+// CHECK-NEXT: DW_AT_high_pc (0x[[#ADD_SIX_END]])

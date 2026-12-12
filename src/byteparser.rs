@@ -2,7 +2,6 @@ use crate::{ProgramOptions, SbpfLinkerError};
 
 use sbpf_assembler::ast::{AST, build_program};
 use sbpf_assembler::astnode::{ASTNode, GlobalDecl, Label, ROData};
-use sbpf_assembler::header::ProgramHeader;
 use sbpf_assembler::section::DebugSection;
 use sbpf_assembler::{ProgramLayout, SbpfArch, Token};
 use sbpf_common::{
@@ -624,26 +623,14 @@ pub fn parse_bytecode(
     match build_program(ast, arch, optimization) {
         Ok(mut parse_result) => {
             if compile_errors.is_empty() {
-                let (text_vaddr, rodata_vaddr) = if arch.is_v3() {
-                    (
-                        ProgramHeader::V3_BYTECODE_VADDR,
-                        ProgramHeader::V3_RODATA_VADDR,
-                    )
-                } else {
-                    let ph_count =
-                        if parse_result.prog_is_static { 0 } else { 3 };
-                    let text_vaddr = 64 + ph_count * 56;
-                    (
-                        text_vaddr,
-                        text_vaddr + parse_result.code_section.get_size(),
-                    )
-                };
+                // In v0, the input DWARF addresses .rodata after the
+                // original .text. The assembler maps it to the output layout.
                 parse_result.debug_sections = relocate_debug_sections(
                     &obj,
                     &text_section_bases,
                     &rodata_section_bases,
-                    text_vaddr,
-                    rodata_vaddr,
+                    parse_result.text_vaddr(),
+                    parse_result.input_rodata_vaddr(),
                 )?;
                 Ok(parse_result)
             } else {

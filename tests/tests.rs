@@ -662,6 +662,19 @@ fn render_debug_info(so_path: &Path) -> anyhow::Result<Vec<String>> {
     })?;
 
     let mut out = Vec::new();
+    if let Some(rodata) = elf.section_by_name(".rodata") {
+        out.push(format!(".rodata address ({:#x})", rodata.address()));
+    }
+    for symbol in elf.symbols() {
+        if symbol.kind() == object::SymbolKind::Text {
+            let address = symbol.address();
+            out.push(format!(
+                "function symbol {} ({address:#x}..{:#x})",
+                symbol.name()?,
+                address + symbol.size()
+            ));
+        }
+    }
     let mut subprogram_ranges = Vec::new();
     let mut units = dwarf.units();
     while let Some(header) = units.next()? {
@@ -690,6 +703,7 @@ fn render_debug_info(so_path: &Path) -> anyhow::Result<Vec<String>> {
                     let name = dwarf.attr_string(&unit, attr)?.to_string()?;
                     out.push(format!("  DW_AT_name (\"{name}\")"));
                 }
+                out.push(format!("  DW_AT_high_pc ({high_pc:#x})"));
             } else if entry.tag() == gimli::DW_TAG_variable {
                 let Some(AttributeValue::Exprloc(expr)) =
                     entry.attr_value(DW_AT_location)
