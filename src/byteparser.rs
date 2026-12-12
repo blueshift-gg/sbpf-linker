@@ -363,6 +363,7 @@ pub fn parse_bytecode(
                         ast.nodes.push(ASTNode::Instruction {
                             instruction,
                             offset: section_base + offset as u64,
+                            origin: None,
                         });
                         offset += node_len;
                     }
