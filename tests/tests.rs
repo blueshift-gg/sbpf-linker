@@ -348,7 +348,7 @@ fn render_emitted_program<A: TestArch>(path: &Path) -> anyhow::Result<String> {
             ASTNode::Label { label, offset } => {
                 out.push(format!("{offset:04x}: label {}", label.name));
             }
-            ASTNode::Instruction { instruction, offset } => {
+            ASTNode::Instruction { instruction, offset, .. } => {
                 for asm in render_instruction::<A>(
                     instruction,
                     *offset,
