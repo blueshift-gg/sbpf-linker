@@ -1097,6 +1097,7 @@ dependencies = [
  "clap",
  "compiletest_rs",
  "either",
+ "gimli 0.34.0",
  "object",
  "regex",
  "rustc-build-sysroot",
