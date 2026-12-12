@@ -56,6 +56,10 @@ pub enum SbpfLinkerError {
         "Error handling rodata relocation in section={section} address={address:#x}: {detail}"
     )]
     RodataRelocationError { section: String, address: u64, detail: String },
+    #[error(
+        "Error handling debug relocation in section={section} address={address:#x}: {detail}"
+    )]
+    DebugRelocationError { section: String, address: u64, detail: String },
 }
 
 impl SbpfLinkerError {
