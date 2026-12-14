@@ -424,7 +424,7 @@ fn rodata_offset_for_lddw<A: TestArch>(
         ProgramHeader::new_load(rodata_base, rodata_len, false, A::ARCH)
             .p_vaddr;
     (value >= rodata_vaddr && value < rodata_vaddr + rodata_len)
-        .then_some(value - rodata_vaddr)
+        .then(|| value - rodata_vaddr)
 }
 
 fn collect_syscall_labels<A: TestArch>(
