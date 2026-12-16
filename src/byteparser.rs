@@ -14,7 +14,7 @@ use either::Either;
 use object::RelocationTarget::Symbol;
 use object::{
     File, Object as _, ObjectSection as _, ObjectSymbol as _, RelocationFlags,
-    SectionIndex,
+    SectionFlags, SectionIndex, elf,
 };
 
 use std::collections::{HashMap, HashSet};
@@ -73,26 +73,41 @@ pub fn parse_bytecode(
 
     let obj = File::parse(bytes).map_err(|error| vec![error.into()])?;
 
-    // Track all read-only sections including .rodata* and .data.rel.ro* sections.
-    // .data.rel.ro* is read-only after load-time pointer patching and can be
-    // an lddw relocation target just like .rodata*.
-    let ro_sections: HashMap<_, _> = obj
-        .sections()
-        .filter(|section| {
-            section.name().is_ok_and(|name| {
-                name.starts_with(".rodata") || name.starts_with(".data.rel.ro")
-            })
-        })
-        .map(|section| (section.index(), section))
-        .collect();
-
+    let mut ro_sections = HashMap::new();
     let mut text_section_bases = HashMap::new();
     let mut text_size = 0u64;
-    for section in obj.sections().filter(|section| {
-        section.name().is_ok_and(|name| name.starts_with(".text"))
-    }) {
-        text_section_bases.insert(section.index(), text_size);
-        text_size += section.size();
+    for section in obj.sections() {
+        let name = section.name().unwrap_or_default();
+        let is_relro = name.starts_with(".data.rel.ro");
+        let (is_text, is_rodata) = match section.flags() {
+            SectionFlags::Elf { sh_flags, sh_type } => {
+                // LLVM also emits unwind tables as allocated SHT_PROGBITS.
+                if sh_type != elf::SHT_PROGBITS
+                    || !sh_flags.contains(elf::SHF_ALLOC)
+                    || matches!(name, ".eh_frame" | ".eh_frame_hdr")
+                {
+                    continue;
+                }
+
+                let executable = sh_flags.contains(elf::SHF_EXECINSTR);
+                let read_only = !sh_flags.contains(elf::SHF_WRITE);
+                // RELRO becomes read-only after load-time pointer patching.
+                (
+                    executable && read_only,
+                    !executable && (read_only || is_relro),
+                )
+            }
+            _ => (
+                name.starts_with(".text"),
+                name.starts_with(".rodata") || is_relro,
+            ),
+        };
+        if is_text {
+            text_section_bases.insert(section.index(), text_size);
+            text_size += section.size();
+        } else if is_rodata {
+            ro_sections.insert(section.index(), section);
+        }
     }
     let mut pending_rodata: Vec<RodataEntry> = Vec::new();
 
