@@ -1042,6 +1042,7 @@ name = "sbpf-linker"
 version = "0.2.8"
 dependencies = [
  "anyhow",
+ "ar",
  "aya-rustc-llvm-proxy",
  "bpf-linker",
  "clap",
