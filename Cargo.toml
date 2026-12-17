@@ -14,6 +14,7 @@ crate-type = ["cdylib", "lib"]
 name = "sbpf_linker"
 
 [dependencies]
+ar = "0.9.0"
 sbpf-assembler = "0.3.4"
 sbpf-common = "0.3.4"
 clap = { workspace = true }

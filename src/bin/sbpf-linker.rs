@@ -7,9 +7,7 @@ use std::{
     str::FromStr,
 };
 
-use bpf_linker::{
-    Cpu, Linker, LinkerInput, LinkerOptions, OptLevel, OutputType,
-};
+use bpf_linker::{Cpu, Linker, LinkerOptions, OptLevel, OutputType};
 use clap::{
     Parser,
     builder::{PathBufValueParser, TypedValueParser as _},
@@ -23,6 +21,7 @@ use tracing_tree::HierarchicalLayer;
 use sbpf_linker::{
     OptimizationConfig, ProgramOptions, SbpfArch, SbpfLinkerError,
     link_program,
+    llvm::{PreparedInput, prepare_linker_inputs},
 };
 
 const MATH_BUILTINS: [&str; 47] = [
@@ -598,8 +597,8 @@ fn main() -> anyhow::Result<()> {
 
     warn_if_builtins_missing(&inputs);
 
-    let inputs =
-        inputs.iter().map(|p| LinkerInput::new_from_file(p.as_path()));
+    let prepared = prepare_linker_inputs(&inputs)?;
+    let inputs = prepared.iter().map(PreparedInput::as_linker_input);
 
     linker.link_to_file(inputs, &output, output_type, export_symbols)?;
 
