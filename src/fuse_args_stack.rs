@@ -64,7 +64,7 @@ pub fn diagnose_stack_arg_overlaps(
 
     for function in functions {
         let instructions = ast.nodes.iter().filter_map(|node| match node {
-            ASTNode::Instruction { instruction, offset }
+            ASTNode::Instruction { instruction, offset, .. }
                 if *offset >= function.start && *offset < function.end =>
             {
                 Some(instruction)
@@ -116,7 +116,7 @@ pub fn rewrite_r11_stack_args(
     let mut errors = Vec::new();
 
     for node in ast.nodes.iter_mut() {
-        let ASTNode::Instruction { instruction, offset } = node else {
+        let ASTNode::Instruction { instruction, offset, .. } = node else {
             continue;
         };
 
