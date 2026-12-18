@@ -89,6 +89,8 @@ enum CliError {
     InvalidOutputType(String),
     #[error("unknown architecture: `{0}` - expected one of: `v0`, `v3`")]
     InvalidArch(String),
+    #[error("SBPF v3 is the only deployable format. Use `--arch v3`.")]
+    UnsupportedV0Build,
     #[error(
         "sBPF architecture `v0` only supports CPU architectures `generic`, `v1`, or `v2` (instead was `{0}`)"
     )]
@@ -113,10 +115,10 @@ impl FromStr for CliOptLevel {
         Ok(Self(match s {
             "0" => OptLevel::No,
             "1" => OptLevel::Less,
-            "2" => OptLevel::Default,
+            // LLVM 23 uses the O2 pipeline with the optsize or minsize
+            // function attributes emitted by the compiler for s or z.
+            "2" | "s" | "z" => OptLevel::Default,
             "3" => OptLevel::Aggressive,
-            "s" => OptLevel::Size,
-            "z" => OptLevel::SizeMin,
             _ => return Err(CliError::InvalidOptimization(s.to_string())),
         }))
     }
@@ -319,7 +321,8 @@ struct CommandLine {
     #[clap(short = 'L', number_of_values = 1)]
     _libs: Vec<PathBuf>,
 
-    /// Optimization level. 0-3, s, or z
+    /// Optimization level. 0-3, s, or z. Size modes use O2 with the input's
+    /// optsize or minsize function attributes.
     #[clap(short = 'O', default_value = "2")]
     optimize: Vec<CliOptLevel>,
 
@@ -360,7 +363,7 @@ struct CommandLine {
     #[clap(long, default_value_t = true, action = clap::ArgAction::Set)]
     sbpf_optimize: bool,
 
-    /// sBPF target architecture. Can be one of `v0`, `v3`
+    /// sBPF target architecture. Only v3 is deployable.
     #[clap(long, default_value = "v3", hide = true)]
     arch: CliArch,
 
@@ -398,9 +401,9 @@ struct CommandLine {
     #[clap(long = "debug", hide = true)]
     _debug: bool,
 
-    /// Strips the `lib` prefix from the output file and places it in the `target/deploy` directory for deployment
-    #[clap(long, default_value_t = true, hide = true, action = clap::ArgAction::Set)]
-    deploy: bool,
+    /// Require a deployable architecture. Linker tests can opt out to cover v0.
+    #[clap(long = "deploy", default_value_t = true, hide = true, action = clap::ArgAction::Set)]
+    deployable_build: bool,
 }
 
 /// Returns a [`HierarchicalLayer`](tracing_tree::HierarchicalLayer) for the
@@ -465,10 +468,13 @@ where
             _ => return Err(err.into()),
         },
     };
-    if matches!(cli.arch.0, SbpfArch::V0)
-        && !matches!(cli.cpu, Cpu::Generic | Cpu::V1 | Cpu::V2)
-    {
-        return Err(CliError::UnsupportedV0Cpu(cli.cpu).into());
+    if matches!(cli.arch.0, SbpfArch::V0) {
+        if cli.deployable_build {
+            return Err(CliError::UnsupportedV0Build.into());
+        }
+        if !matches!(cli.cpu, Cpu::Generic | Cpu::V1 | Cpu::V2) {
+            return Err(CliError::UnsupportedV0Cpu(cli.cpu).into());
+        }
     }
 
     Ok(cli)
@@ -504,7 +510,6 @@ fn main() -> anyhow::Result<()> {
         inputs,
         export,
         fatal_errors,
-        deploy,
         ..
     } = cli;
 
@@ -635,23 +640,6 @@ fn main() -> anyhow::Result<()> {
     fs::write(&output_path, &bytecode)
         .map_err(|e| CliError::ProgramWriteError { msg: e.to_string() })?;
 
-    // Remove "lib" from the artifact and put it in target/deploy
-    if deploy {
-        let final_object = src_name.strip_prefix("lib").unwrap_or(src_name);
-        let deploy_path = PathBuf::from("target").join("deploy");
-        fs::create_dir_all(&deploy_path).map_err(|e| {
-            CliError::ProgramWriteError {
-                msg: format!("failed to create deploy directory: {e}"),
-            }
-        })?;
-        let deploy_file = deploy_path.join(format!("{final_object}.so"));
-        fs::write(&deploy_file, &bytecode).map_err(|e| {
-            CliError::ProgramWriteError {
-                msg: format!("failed to write deploy artifact: {e}"),
-            }
-        })?;
-    }
-
     Ok(())
 }
 
@@ -685,14 +673,14 @@ mod tests {
         let CommandLine {
             disable_expand_memcpy_in_order,
             disable_math_builtins,
-            deploy,
+            deployable_build,
             sbpf_optimize,
             arch,
             ..
         } = process_cli_options(args).unwrap();
         assert!(disable_expand_memcpy_in_order);
         assert!(!disable_math_builtins);
-        assert!(deploy);
+        assert!(deployable_build);
         assert!(sbpf_optimize);
         assert!(matches!(arch.0, SbpfArch::V3));
     }
@@ -714,7 +702,7 @@ mod tests {
         .map(|s| s.to_string());
         let CommandLine {
             emit,
-            deploy,
+            deployable_build,
             fatal_errors,
             disable_expand_memcpy_in_order,
             sbpf_optimize,
@@ -724,7 +712,7 @@ mod tests {
 
         assert_eq!(emit.len(), 1);
         assert!(matches!(emit[0], CliOutputType(OutputType::LlvmAssembly)));
-        assert!(!deploy);
+        assert!(!deployable_build);
         assert!(!fatal_errors);
         assert!(!disable_expand_memcpy_in_order);
         assert!(!sbpf_optimize);
@@ -783,21 +771,36 @@ mod tests {
     }
 
     #[test]
+    fn test_cli_rejects_sbpf_v0_build() {
+        let args = ["sbpf-linker", "input.o", "-o", "/tmp/bin.o", "--arch=v0"]
+            .into_iter()
+            .map(String::from);
+        let error = process_cli_options(args).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref::<CliError>(),
+            Some(CliError::UnsupportedV0Build)
+        ));
+    }
+
+    #[test]
     fn test_sbpf_v0_rejects_unsupported_cpu_arches() {
         for unsupported_cpu in ["probe", "v3", "v4"] {
-            let args = vec![
-                "sbpf-linker".to_string(),
-                "input.o".to_string(),
-                "-o".to_string(),
-                "/tmp/bin.o".to_string(),
-                "--arch=v0".to_string(),
-                format!("--cpu={unsupported_cpu}"),
+            let cpu = format!("--cpu={unsupported_cpu}");
+            let args = [
+                "sbpf-linker",
+                "input.o",
+                "-o",
+                "/tmp/bin.o",
+                "--arch=v0",
+                "--deploy=false",
+                &cpu,
             ]
-            .into_iter();
-
+            .into_iter()
+            .map(String::from);
             let error = process_cli_options(args).unwrap_err();
-            assert!(error.to_string().contains(
-                "sBPF architecture `v0` only supports CPU architectures"
+            assert!(matches!(
+                error.downcast_ref::<CliError>(),
+                Some(CliError::UnsupportedV0Cpu(_))
             ));
         }
     }
@@ -808,6 +811,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(!help.contains("--arch"));
+        assert!(!help.contains("--deploy"));
         assert!(!help.contains("--disable-memory-builtins"));
         assert!(!help.contains("--disable-math-builtins"));
 
