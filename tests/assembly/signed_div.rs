@@ -1,6 +1,6 @@
 // assembly-output: ptx-linker
 // ignore-sbpf-arch: v0
-// compile-flags: --crate-type bin -C opt-level=3 -C panic=abort
+// compile-flags: --crate-type bin -C opt-level=3 -C panic=abort -C debuginfo=2 -C link-arg=--btf
 
 // Regression test for https://github.com/blueshift-gg/sbpf-linker/issues/152
 //
@@ -30,3 +30,9 @@ pub unsafe fn entrypoint(input: *mut u8) -> u64 {
 // CHECK:       arsh64 r{{[0-9]}}, 0x3f
 // CHECK:       arsh64 r{{[0-9]}}, 0x3f
 // CHECK:       div64 r{{[0-9]}}, r{{[0-9]}}
+
+// The DWARF range must cover the extra instructions introduced by the fixup.
+// CHECK:       function symbol entrypoint (0x[[#%x,ENTRY:]]..0x[[#%x,END:]])
+// CHECK:       DW_AT_low_pc (0x[[#ENTRY]])
+// CHECK-NEXT:  DW_AT_name ("entrypoint")
+// CHECK-NEXT:  DW_AT_high_pc (0x[[#END]])

@@ -785,48 +785,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "phf"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
-dependencies = [
- "phf_shared",
- "serde",
-]
-
-[[package]]
-name = "phf_generator"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "135ace3a761e564ec88c03a77317a7c6b80bb7f7135ef2544dbe054243b89737"
-dependencies = [
- "fastrand",
- "phf_shared",
-]
-
-[[package]]
-name = "phf_macros"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "812f032b54b1e759ccd5f8b6677695d5268c588701effba24601f6932f8269ef"
-dependencies = [
- "phf_generator",
- "phf_shared",
- "proc-macro2",
- "quote",
- "syn",
-]
-
-[[package]]
-name = "phf_shared"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
-dependencies = [
- "siphasher",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1002,9 +960,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-analyze"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1e1eb2cc00050f5284b065406af7edd6d9b67a1621fb7058cbe62a85081cbf0"
+checksum = "cf03c6952899567d45cd380473731edc2aaab67251557233a5bfd29dd15b2a38"
 dependencies = [
  "either",
  "sbpf-common",
@@ -1014,9 +972,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-assembler"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "55605fd6221e78096230c46ea7ba2634bc93b633f47ca8a1bf8c9d896bfc3420"
+checksum = "dd6aec712819bb2a064cdb1670c0530e5d8f10b8709b6faade193f1f8de7a70e"
 dependencies = [
  "anyhow",
  "codespan",
@@ -1025,8 +983,6 @@ dependencies = [
  "num-traits",
  "pest",
  "pest_derive",
- "phf",
- "phf_macros",
  "sbpf-analyze",
  "sbpf-common",
  "sbpf-ir",
@@ -1039,9 +995,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-common"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "280354f519178aca4ceb5167fcdd8af4533108fbcc3850ead3b8afdc4dc90ca8"
+checksum = "e8c96f92f7e611a5553a8fa7c7ee03c4794a1fb1586d02f1598e5023053e32ea"
 dependencies = [
  "either",
  "num-derive",
@@ -1055,9 +1011,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-common-derive"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce30487c95eac4a02e9736c1a69c43421f0034d08a2ff2e6a4044621acd0f625"
+checksum = "bd02a195b52eec7dfa31c3b51b7e1c95580a06c854b08c235a0f9db3a15151eb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1067,9 +1023,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-common-tablegen"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed9a8b4822fe9267f72b1b253d5a29ba629e2a1fefdd993cc5ee65bfd0e3b8a7"
+checksum = "c3d7d190fd72fdc9b3a569f0a63f62bddefc44a1f2fedf1a04cb6e3dfa8de61e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1078,9 +1034,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-ir"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42d7c1024c90a036c495211d1b7ce54a332da1efcbbc8eb3b8f987c30d0b65af"
+checksum = "7b89324a0dea8c1d2d546f8d7c73b87bd67a5957e23a48762d9760e122068d81"
 dependencies = [
  "either",
  "sbpf-common",
@@ -1089,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "sbpf-linker"
-version = "0.2.8"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "ar",
@@ -1114,9 +1070,9 @@ dependencies = [
 
 [[package]]
 name = "sbpf-syscall-map"
-version = "0.3.4"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db94e738b66f7a862dee2b81ee62f50af106f6fc6459c83feb12e2be8ade8636"
+checksum = "91311d330de599a7a93e036792a62bc9e77be3199a9a654ba180537fa0c4f2cf"
 
 [[package]]
 name = "scopeguard"
@@ -1217,12 +1173,6 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
-
-[[package]]
-name = "siphasher"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
 name = "slab"
