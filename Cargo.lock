@@ -961,7 +961,8 @@ dependencies = [
 [[package]]
 name = "sbpf-analyze"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf03c6952899567d45cd380473731edc2aaab67251557233a5bfd29dd15b2a38"
 dependencies = [
  "either",
  "sbpf-common",
@@ -972,7 +973,8 @@ dependencies = [
 [[package]]
 name = "sbpf-assembler"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dd6aec712819bb2a064cdb1670c0530e5d8f10b8709b6faade193f1f8de7a70e"
 dependencies = [
  "anyhow",
  "codespan",
@@ -994,7 +996,8 @@ dependencies = [
 [[package]]
 name = "sbpf-common"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8c96f92f7e611a5553a8fa7c7ee03c4794a1fb1586d02f1598e5023053e32ea"
 dependencies = [
  "either",
  "num-derive",
@@ -1009,7 +1012,8 @@ dependencies = [
 [[package]]
 name = "sbpf-common-derive"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bd02a195b52eec7dfa31c3b51b7e1c95580a06c854b08c235a0f9db3a15151eb"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1020,7 +1024,8 @@ dependencies = [
 [[package]]
 name = "sbpf-common-tablegen"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3d7d190fd72fdc9b3a569f0a63f62bddefc44a1f2fedf1a04cb6e3dfa8de61e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1030,7 +1035,8 @@ dependencies = [
 [[package]]
 name = "sbpf-ir"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b89324a0dea8c1d2d546f8d7c73b87bd67a5957e23a48762d9760e122068d81"
 dependencies = [
  "either",
  "sbpf-common",
@@ -1039,7 +1045,7 @@ dependencies = [
 
 [[package]]
 name = "sbpf-linker"
-version = "0.2.8"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "ar",
@@ -1065,7 +1071,8 @@ dependencies = [
 [[package]]
 name = "sbpf-syscall-map"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91311d330de599a7a93e036792a62bc9e77be3199a9a654ba180537fa0c4f2cf"
 
 [[package]]
 name = "scopeguard"
