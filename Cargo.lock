@@ -961,7 +961,7 @@ dependencies = [
 [[package]]
 name = "sbpf-analyze"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "either",
  "sbpf-common",
@@ -972,7 +972,7 @@ dependencies = [
 [[package]]
 name = "sbpf-assembler"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "anyhow",
  "codespan",
@@ -994,7 +994,7 @@ dependencies = [
 [[package]]
 name = "sbpf-common"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "either",
  "num-derive",
@@ -1009,7 +1009,7 @@ dependencies = [
 [[package]]
 name = "sbpf-common-derive"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1020,7 +1020,7 @@ dependencies = [
 [[package]]
 name = "sbpf-common-tablegen"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1030,7 +1030,7 @@ dependencies = [
 [[package]]
 name = "sbpf-ir"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 dependencies = [
  "either",
  "sbpf-common",
@@ -1065,7 +1065,7 @@ dependencies = [
 [[package]]
 name = "sbpf-syscall-map"
 version = "0.4.0"
-source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#66c9cffd1a1a20f770913c331982ce85904067f6"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8bd5202d6e2981b1f8e42bc6bac287306b22ed3"
 
 [[package]]
 name = "scopeguard"
