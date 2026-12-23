@@ -2,6 +2,7 @@
 //! into LLVM BPF dialect.
 
 mod asm_translate;
+mod const_div;
 mod iter;
 
 use std::{
@@ -42,6 +43,10 @@ use iter::{
     IterBasicBlocks as _, IterInstructions as _, IterModuleFunctions as _,
 };
 use object::{Object, ObjectSection};
+
+pub use const_div::{
+    ConstDivError, ConstDivOutcome, ConstDivTarget, codegen_with_const_div,
+};
 
 extern "C" fn ignore_diagnostic(_: LLVMDiagnosticInfoRef, _: *mut c_void) {}
 
