@@ -21,7 +21,10 @@ use tracing_tree::HierarchicalLayer;
 use sbpf_linker::{
     OptimizationConfig, ProgramOptions, SbpfArch, SbpfLinkerError,
     link_program,
-    llvm::{PreparedInput, prepare_linker_inputs},
+    llvm::{
+        ConstDivTarget, PreparedInput, codegen_with_const_div,
+        prepare_linker_inputs,
+    },
 };
 
 const MATH_BUILTINS: [&str; 47] = [
@@ -363,6 +366,12 @@ struct CommandLine {
     #[clap(long, default_value_t = true, action = clap::ArgAction::Set)]
     sbpf_optimize: bool,
 
+    /// Keep unsigned division and remainder by a constant as a single sBPF
+    /// `div`/`mod` instruction instead of LLVM's multiply-shift expansion
+    /// (each costs 1 CU on sBPF, so the expansion is never cheaper)
+    #[clap(long, default_value_t = true, action = clap::ArgAction::Set)]
+    sbpf_const_div: bool,
+
     /// sBPF target architecture. Only v3 is deployable.
     #[clap(long, default_value = "v3", hide = true)]
     arch: CliArch,
@@ -480,6 +489,40 @@ where
     Ok(cli)
 }
 
+/// Owned target settings for [`codegen_with_const_div`], captured before
+/// they move into [`LinkerOptions`].
+struct ConstDivCodegen {
+    triple: Option<CString>,
+    cpu: CString,
+    features: CString,
+    alu32: bool,
+}
+
+impl ConstDivCodegen {
+    fn new(triple: Option<CString>, cpu: Cpu, features: &CStr) -> Self {
+        let feature_list = features.to_string_lossy();
+        let has_feature = |f: &str| feature_list.split(',').any(|x| x == f);
+        // LLVM enables ALU32 by default from cpu v3 onwards.
+        let alu32 = has_feature("+alu32")
+            || (matches!(cpu, Cpu::V3 | Cpu::V4) && !has_feature("-alu32"));
+        Self {
+            triple,
+            cpu: CString::new(cpu.to_string()).expect("cpu name has no NUL"),
+            features: features.to_owned(),
+            alu32,
+        }
+    }
+
+    fn target(&self) -> ConstDivTarget<'_> {
+        ConstDivTarget {
+            triple: self.triple.as_deref(),
+            cpu: &self.cpu,
+            features: &self.features,
+            alu32: self.alu32,
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let args = env::args().map(|arg| {
         if arg == "-flavor" { "--flavor".to_string() } else { arg }
@@ -503,6 +546,7 @@ fn main() -> anyhow::Result<()> {
         dump_module,
         dump_cfg_dir,
         sbpf_optimize,
+        sbpf_const_div,
         arch,
         disable_expand_memcpy_in_order,
         disable_memory_builtins,
@@ -581,6 +625,12 @@ fn main() -> anyhow::Result<()> {
         });
 
     let cpu_features = join_cpu_features(&cpu_features);
+    // The constant-division rewrite runs after bpf-linker's optimization
+    // pipeline and before codegen, so sbpf-linker performs codegen itself
+    // with an identically configured target machine.
+    let const_div_codegen = (sbpf_const_div
+        && matches!(output_type, OutputType::Object | OutputType::Assembly))
+    .then(|| ConstDivCodegen::new(target.clone(), cpu, &cpu_features));
     let mut linker = Linker::new(LinkerOptions {
         target,
         cpu,
@@ -605,9 +655,37 @@ fn main() -> anyhow::Result<()> {
     let prepared = prepare_linker_inputs(&inputs)?;
     let inputs = prepared.iter().map(PreparedInput::as_linker_input);
 
-    linker.link_to_file(inputs, &output, output_type, export_symbols)?;
+    let mut codegen_errors = false;
+    match &const_div_codegen {
+        Some(codegen) => {
+            let bitcode = linker.link_to_buffer(
+                inputs,
+                OutputType::Bitcode,
+                export_symbols,
+            )?;
+            let outcome = codegen_with_const_div(
+                bitcode.as_slice(),
+                &output,
+                output_type,
+                &codegen.target(),
+            )?;
+            info!(
+                "kept {} constant udiv/urem as single instructions",
+                outcome.rewritten
+            );
+            codegen_errors = outcome.has_errors;
+        }
+        None => {
+            linker.link_to_file(
+                inputs,
+                &output,
+                output_type,
+                export_symbols,
+            )?;
+        }
+    }
 
-    if fatal_errors && linker.has_errors() {
+    if fatal_errors && (linker.has_errors() || codegen_errors) {
         return Err(anyhow::anyhow!(
             "LLVM issued diagnostic with error severity"
         ));
