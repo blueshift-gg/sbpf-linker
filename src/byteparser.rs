@@ -810,7 +810,15 @@ fn resolve_rodata_label(
     nodes: &mut Vec<ASTNode>,
     reserved_names: &mut HashSet<String>,
 ) -> Option<String> {
-    let entry = find_rodata_entry(entries, section, address)?;
+    // A pointer may point just after an object's last byte.
+    // Try the normal lookup first, then check for that case.
+    let entry =
+        find_rodata_entry(entries, section, address).or_else(|| {
+            entries.iter().find(|entry| {
+                entry.section_index == section
+                    && entry.address.checked_add(entry.size) == Some(address)
+            })
+        })?;
     let offset = entry.address_out + address - entry.address;
     if offset == entry.address_out {
         return Some(entry.name.clone());
