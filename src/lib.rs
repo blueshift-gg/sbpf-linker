@@ -89,7 +89,7 @@ impl SbpfLinkerError {
         linker_errors
     }
 
-    pub fn format_errors(errors: &[Self]) -> String {
+    pub fn format_errors(errors: &[impl std::fmt::Display]) -> String {
         errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
     }
 }
