@@ -607,35 +607,22 @@ fn main() -> anyhow::Result<()> {
     let prepared = prepare_linker_inputs(&inputs)?;
     let inputs = prepared.iter().map(PreparedInput::as_linker_input);
 
-    // Assembly and object output share the same sBPF linking step.
-    let object = match output_type {
-        OutputType::Object | OutputType::Assembly => {
-            Some(linker.link_to_buffer(
-                inputs,
-                OutputType::Object,
-                export_symbols,
-            )?)
+    let check_diagnostics = || {
+        if fatal_errors && linker.has_errors() {
+            anyhow::bail!("LLVM issued diagnostic with error severity");
         }
-        OutputType::LlvmAssembly | OutputType::Bitcode => {
-            linker.link_to_file(
-                inputs,
-                &output,
-                output_type,
-                export_symbols,
-            )?;
-            None
-        }
+        Ok(())
     };
 
-    if fatal_errors && linker.has_errors() {
-        return Err(anyhow::anyhow!(
-            "LLVM issued diagnostic with error severity"
-        ));
+    if matches!(output_type, OutputType::LlvmAssembly | OutputType::Bitcode) {
+        linker.link_to_file(inputs, &output, output_type, export_symbols)?;
+        return check_diagnostics();
     }
 
-    let Some(program) = object else {
-        return Ok(());
-    };
+    let program =
+        linker.link_to_buffer(inputs, OutputType::Object, export_symbols)?;
+    check_diagnostics()?;
+
     if matches!(output_type, OutputType::Object) {
         fs::write(&output, &program)?;
     }
