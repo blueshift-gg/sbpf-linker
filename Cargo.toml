@@ -17,6 +17,7 @@ name = "sbpf_linker"
 ar = "0.9.0"
 sbpf-assembler = "0.4"
 sbpf-common = "0.4"
+sbpf-disassembler = "0.4"
 clap = { workspace = true }
 either = { version = "1.16.0", features = ["serde"] }
 object = { version = "0.40.0", features = ["write"] }
@@ -71,3 +72,4 @@ rust-llvm = [
 [patch.crates-io]
 sbpf-assembler = { git = "https://github.com/blueshift-gg/sbpf.git", branch = "master" }
 sbpf-common = { git = "https://github.com/blueshift-gg/sbpf.git", branch = "master" }
+sbpf-disassembler = { git = "https://github.com/blueshift-gg/sbpf.git", branch = "master" }

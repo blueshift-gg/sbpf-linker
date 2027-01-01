@@ -121,7 +121,7 @@ dependencies = [
  "libc",
  "llvm-sys 231.0.0-rc2",
  "log",
- "object",
+ "object 0.40.0",
  "scopeguard",
  "thiserror 2.0.18",
  "tracing",
@@ -338,7 +338,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -374,7 +374,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -671,7 +671,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -712,6 +712,17 @@ dependencies = [
 
 [[package]]
 name = "object"
+version = "0.39.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b"
+dependencies = [
+ "flate2",
+ "memchr",
+ "ruzstd 0.8.3",
+]
+
+[[package]]
+name = "object"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c"
@@ -721,7 +732,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
  "memchr",
- "ruzstd",
+ "ruzstd 0.9.0",
 ]
 
 [[package]]
@@ -931,7 +942,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -939,6 +950,15 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ruzstd"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "ruzstd"
@@ -1028,6 +1048,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sbpf-disassembler"
+version = "0.4.0"
+source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8807e5982f8db59aa99bdb69fccc963ba41cdc8"
+dependencies = [
+ "either",
+ "object 0.39.1",
+ "sbpf-common",
+ "serde",
+ "serde-wasm-bindgen",
+ "thiserror 2.0.18",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "sbpf-ir"
 version = "0.4.0"
 source = "git+https://github.com/blueshift-gg/sbpf.git?branch=master#c8807e5982f8db59aa99bdb69fccc963ba41cdc8"
@@ -1049,11 +1083,12 @@ dependencies = [
  "compiletest_rs",
  "either",
  "gimli 0.34.0",
- "object",
+ "object 0.40.0",
  "regex",
  "rustc-build-sysroot",
  "sbpf-assembler",
  "sbpf-common",
+ "sbpf-disassembler",
  "thiserror 2.0.18",
  "tracing",
  "tracing-appender",
@@ -1212,7 +1247,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1582,7 +1617,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
